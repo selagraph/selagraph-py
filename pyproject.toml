@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "selagraph"
+version = "0.0.1"
+description = "Python runtime for Selagraph — the one engine, bound through its C ABI"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Ribose Inc.", email = "open.source@ribose.com" }]
+
+[project.urls]
+Homepage = "https://www.selagraph.org"
+Specification = "https://www.selagraph.org/docs/"
+Repository = "https://github.com/selagraph/selagraph-py"
+
+[tool.setuptools.packages.find]
+where = ["src"]
