@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 
-__all__ = ["version", "parse"]
+__all__ = ["version", "parse", "parse_json", "check", "evaluate", "project"]
 __version__ = "0.0.1"
 
 _LIB = None
@@ -43,6 +43,14 @@ def _engine():
         lib.selagraph_version.restype = ctypes.c_char_p
         lib.selagraph_parse.argtypes = [ctypes.c_char_p]
         lib.selagraph_parse.restype = ctypes.c_void_p
+        lib.selagraph_parse_json.argtypes = [ctypes.c_char_p]
+        lib.selagraph_parse_json.restype = ctypes.c_void_p
+        lib.selagraph_check.argtypes = [ctypes.c_char_p]
+        lib.selagraph_check.restype = ctypes.c_void_p
+        lib.selagraph_evaluate.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        lib.selagraph_evaluate.restype = ctypes.c_void_p
+        lib.selagraph_project.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        lib.selagraph_project.restype = ctypes.c_void_p
         lib.selagraph_string_free.argtypes = [ctypes.c_void_p]
         _LIB = lib
     return _LIB
@@ -68,3 +76,43 @@ def parse(source: str) -> dict:
     finally:
         lib.selagraph_string_free(raw)
     return json.loads(text)
+
+
+def _call(verb, *args):
+    lib = _engine()
+    raw = getattr(lib, verb)(*args)
+    if not raw:
+        raise ValueError("the engine refused the input")
+    try:
+        text = ctypes.string_at(raw).decode()
+    finally:
+        lib.selagraph_string_free(raw)
+    return json.loads(text)
+
+
+def parse_json(source: str) -> dict:
+    """Parse a document and return its model graph as JSON.
+
+    Returns ``{"ok": True, "graph": {...}}`` or the diagnostics of R3.
+    """
+    return _call("selagraph_parse_json", source.encode())
+
+
+def check(source: str) -> dict:
+    """Read a document and evaluate its assertions.
+
+    Returns ``{"ok": True, "diagnostics": []}`` when the document is
+    well-formed, or ``{"ok": False, "diagnostics": [...]}``.
+    """
+    return _call("selagraph_check", source.encode())
+
+
+def evaluate(source: str, options=None) -> dict:
+    """Evaluate a document and return its evaluated graph as JSON."""
+    encoded = None if options is None else json.dumps(options).encode()
+    return _call("selagraph_evaluate", source.encode(), encoded)
+
+
+def project(source: str, target: str) -> dict:
+    """Project a document to a target (``json`` today)."""
+    return _call("selagraph_project", source.encode(), target.encode())

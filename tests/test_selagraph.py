@@ -20,3 +20,26 @@ class SelagraphRuntimeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_parse_json_returns_the_graph(self):
+        result = selagraph.parse_json("~~ Scope\ntype: iso-standard.section.scope\n")
+        self.assertTrue(result["ok"])
+        self.assertEqual(
+            result["graph"]["content"][0]["type"], "iso-standard.section.scope"
+        )
+
+    def test_check_accepts_a_well_formed_document(self):
+        result = selagraph.check("~~ Scope\ntype: iso-standard.section.scope\n")
+        self.assertEqual(result, {"ok": True, "diagnostics": []})
+
+    def test_evaluate_returns_the_evaluated_graph(self):
+        result = selagraph.evaluate(
+            "~~ Scope\ntype: iso-standard.section.scope\n\nThere are { count(sections) } sections.\n"
+        )
+        self.assertTrue(result["ok"])
+        self.assertIn("There are 1 sections.", str(result["graph"]))
+
+    def test_project_returns_the_json_output(self):
+        result = selagraph.project("~~ Scope\ntype: iso-standard.section.scope\n", "json")
+        self.assertTrue(result["ok"])
+        self.assertIn("iso-standard.section.scope", result["output"])
