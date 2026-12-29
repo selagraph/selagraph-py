@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "selagraph"
-version = "0.0.1"
+version = "0.0.2"
 description = "Python runtime for Selagraph — the one engine, bound through its C ABI"
 readme = "README.md"
 requires-python = ">=3.9"
