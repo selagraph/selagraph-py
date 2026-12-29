@@ -13,7 +13,16 @@ import json
 import os
 from pathlib import Path
 
-__all__ = ["version", "parse", "parse_json", "check", "evaluate", "project"]
+__all__ = [
+    "version",
+    "parse",
+    "parse_json",
+    "check",
+    "evaluate",
+    "project",
+    "fmt",
+    "test",
+]
 __version__ = "0.0.2"
 
 _LIB = None
@@ -51,6 +60,10 @@ def _engine():
         lib.selagraph_evaluate.restype = ctypes.c_void_p
         lib.selagraph_project.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         lib.selagraph_project.restype = ctypes.c_void_p
+        lib.selagraph_fmt.argtypes = [ctypes.c_char_p]
+        lib.selagraph_fmt.restype = ctypes.c_void_p
+        lib.selagraph_test.argtypes = [ctypes.c_char_p]
+        lib.selagraph_test.restype = ctypes.c_void_p
         lib.selagraph_string_free.argtypes = [ctypes.c_void_p]
         _LIB = lib
     return _LIB
@@ -116,3 +129,22 @@ def evaluate(source: str, options=None) -> dict:
 def project(source: str, target: str) -> dict:
     """Project a document to a target (``json`` today)."""
     return _call("selagraph_project", source.encode(), target.encode())
+
+
+def fmt(source: str) -> dict:
+    """Format a document in its canonical form.
+
+    Returns ``{"ok": True, "text": "..."}`` — the canonical text — or
+    ``{"ok": False, "diagnostics": [...]}`` when the document does not parse.
+    """
+    return _call("selagraph_fmt", source.encode())
+
+
+def test(suite_dir: str) -> dict:
+    """Run the conformance suite in ``suite_dir``.
+
+    Returns ``{"ok": True, "passed": N, "failed": M, "failures": [...]}``
+    when the directory is a suite, or ``{"ok": False, "error": "..."}`` when
+    it is not.
+    """
+    return _call("selagraph_test", str(suite_dir).encode())
