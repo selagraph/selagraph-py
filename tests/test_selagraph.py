@@ -1,4 +1,4 @@
-import re
+import os
 import unittest
 
 import selagraph
@@ -16,10 +16,6 @@ class SelagraphRuntimeTest(unittest.TestCase):
         result = selagraph.parse("{\ntype: note\n")
         self.assertFalse(result["ok"])
         self.assertEqual(result["diagnostics"][0]["code"], "SG-Lex-002")
-
-
-if __name__ == "__main__":
-    unittest.main()
 
     def test_parse_json_returns_the_graph(self):
         result = selagraph.parse_json("~~ Scope\ntype: iso-standard.section.scope\n")
@@ -43,3 +39,22 @@ if __name__ == "__main__":
         result = selagraph.project("~~ Scope\ntype: iso-standard.section.scope\n", "json")
         self.assertTrue(result["ok"])
         self.assertIn("iso-standard.section.scope", result["output"])
+
+    def test_fmt_returns_the_canonical_text(self):
+        result = selagraph.fmt("~~ Scope\ntype: iso-standard.section.scope\n")
+        self.assertTrue(result["ok"])
+        self.assertIsInstance(result["text"], str)
+        self.assertTrue(result["text"])
+
+    @unittest.skipUnless(
+        os.environ.get("SELAGRAPH_SUITE"), "SELAGRAPH_SUITE is not set"
+    )
+    def test_the_conformance_suite_passes(self):
+        result = selagraph.test(os.environ["SELAGRAPH_SUITE"])
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["failed"], 0)
+        self.assertGreater(result["passed"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
