@@ -2,3 +2,6 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+src/selagraph/libselagraph.dylib
+src/selagraph/libselagraph.so
+src/selagraph/selagraph.dll

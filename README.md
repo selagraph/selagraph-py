@@ -16,8 +16,9 @@ selagraph.version()                       # the engine version
 selagraph.parse("~~ Scope\ntype: x.y\n")  # {"ok": False, "diagnostics": …}
 ```
 
-The engine library is loaded from `SELAGRAPH_LIB` when set, otherwise from the
-usual names beside the package or in `target/release`.
+The engine library is loaded from the platform library bundled in the wheel
+(`selagraph/libselagraph.*`) when present, then from `SELAGRAPH_LIB` when set,
+then from the usual names beside the package or in `target/release`.
 
 ## Development
 
@@ -33,5 +34,7 @@ The specification is the Core and Extension series at
 
 ## Status
 
-Version and parse are bound; the language verbs (`check`, `fmt`, `evaluate`,
-`materialize`, `render`, `test`) follow the engine (selagraph/selagraph#15).
+The C ABI verbs are bound (`version`, `parse`, `parse_json`, `check`,
+`evaluate`, `project`, `fmt`, `test`). The release workflow builds the engine
+cdylib and bundles it in a platform-tagged wheel (`py3-none-<platform>`); the
+sdist carries the loader only.

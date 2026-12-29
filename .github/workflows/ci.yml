@@ -19,11 +19,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build the C ABI
         run: cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
+      - name: Bundle the engine library in the package
+        run: cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install .
       - run: python3 -m unittest discover -s tests
         env:
-          SELAGRAPH_LIB: ${{ github.workspace }}/.selagraph-rs/target/release/libselagraph.so
           SELAGRAPH_SUITE: ${{ github.workspace }}/.selagraph-rs/testsuite

@@ -18,3 +18,6 @@ Repository = "https://github.com/selagraph/selagraph-py"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+selagraph = ["libselagraph.dylib", "libselagraph.so", "selagraph.dll"]
