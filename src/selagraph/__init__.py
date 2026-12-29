@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 __all__ = ["version", "parse", "parse_json", "check", "evaluate", "project"]
-__version__ = "0.0.1"
+__version__ = "0.0.2"
 
 _LIB = None
 
