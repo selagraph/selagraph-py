@@ -4,8 +4,9 @@ Rust-first: the engine is written once in selagraph/selagraph-rs and this
 package binds to it through the C ABI (selagraph-ffi). No rule of the language
 is implemented here.
 
-The engine is loaded from ``SELAGRAPH_LIB`` when set, otherwise from the
-usual names beside the package or in ``target/release``.
+The engine is loaded from the platform library bundled beside the package
+when the wheel carries one, then from ``SELAGRAPH_LIB`` when set, then from
+the usual names beside the package or in ``target/release``.
 """
 
 import ctypes
@@ -29,11 +30,15 @@ _LIB = None
 
 
 def _find_library():
+    names = ("libselagraph.dylib", "libselagraph.so", "selagraph.dll")
+    here = Path(__file__).resolve().parent
+    for name in names:
+        bundled = here / name
+        if bundled.exists():
+            return str(bundled)
     configured = os.environ.get("SELAGRAPH_LIB")
     if configured:
         return configured
-    names = ("libselagraph.dylib", "libselagraph.so", "selagraph.dll")
-    here = Path(__file__).resolve().parent
     for base in (here, *here.parents):
         for name in names:
             for candidate in (base / name, base / "target" / "release" / name):
