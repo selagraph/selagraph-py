@@ -9,6 +9,7 @@ Without the library the build is a pure-Python package (the loader falls back
 to ``SELAGRAPH_LIB`` or a library on the search path).
 """
 
+import os
 from pathlib import Path
 
 from setuptools import setup
@@ -35,13 +36,18 @@ class BinaryDistribution(Distribution):
 
 
 class bdist_wheel(_bdist_wheel):
-    """Tag a wheel with the library ``py3-none-<platform>``: ctypes loads it."""
+    """Tag a wheel with the library ``py3-none-<platform>``: ctypes loads it.
+
+    The platform is the interpreter's own, unless ``SELAGRAPH_WHEEL_PLATFORM``
+    names it: the release builds in a manylinux container of a given policy
+    and tags the wheel with that policy.
+    """
 
     def get_tag(self):
         if bundled_library() is None:
             return super().get_tag()
         _, _, plat = super().get_tag()
-        return "py3", "none", plat
+        return "py3", "none", os.environ.get("SELAGRAPH_WHEEL_PLATFORM") or plat
 
 
 setup(

@@ -39,13 +39,17 @@ jobs:
           repository: selagraph/selagraph-rs
           path: .selagraph-rs
           ref: ${{ steps.engine.outputs.tag }}
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build the C ABI
-        run: cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
-      - name: Bundle the engine library in the package
-        run: cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
-      - name: Build the platform wheel
-        run: python -m build --wheel
+      - name: Build the platform wheel in a manylinux container
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src quay.io/pypa/manylinux_2_28_x86_64 /bin/bash -c '
+            set -eux
+            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            source /root/.cargo/env
+            cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
+            cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
+            /opt/python/cp312-cp312/bin/python -m pip install --quiet build
+            SELAGRAPH_WHEEL_PLATFORM=manylinux_2_28_x86_64 /opt/python/cp312-cp312/bin/python -m build --wheel
+          '
       - name: Verify the wheel carries the engine library
         run: |
           python -m zipfile -l dist/*.whl | grep -q 'selagraph/libselagraph.so'
