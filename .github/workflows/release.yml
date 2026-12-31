@@ -21,14 +21,15 @@ jobs:
     environment: pypi
     steps:
       - uses: actions/checkout@v4
-      - name: Read the engine release tag from pyproject.toml
-        id: engine
-        run: |
-          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
-          echo "tag=selagraph-v$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Read the engine version from pyproject.toml
+        id: engine
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['selagraph']['selagraph_engine_version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=selagraph-v$version" >> "$GITHUB_OUTPUT"
       - name: Install the build tool
         run: python -m pip install build
       - name: Build the sdist (without the platform library)
@@ -39,12 +40,20 @@ jobs:
           repository: selagraph/selagraph-rs
           path: .selagraph-rs
           ref: ${{ steps.engine.outputs.tag }}
+          submodules: recursive
       - name: Build the platform wheel in a manylinux container
         run: |
           docker run --rm -v "$PWD:/src" -w /src quay.io/pypa/manylinux_2_28_x86_64 /bin/bash -c '
             set -eux
+            export PATH="/opt/python/cp312-cp312/bin:$PATH"
             curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             source /root/.cargo/env
+            if ! command -v cmake >/dev/null 2>&1; then dnf install -y cmake; fi
+            if ! command -v pkg-config >/dev/null 2>&1; then dnf install -y pkgconf-pkg-config; fi
+            cargo fetch --locked --manifest-path .selagraph-rs/Cargo.toml
+            bash .selagraph-rs/scripts/ci/prepare-botan-src.sh
+            bash .selagraph-rs/scripts/ci/install-botan.sh
+            source .selagraph-rs/target/ci-env.sh
             cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
             cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
             /opt/python/cp312-cp312/bin/python -m pip install --quiet build
@@ -58,6 +67,28 @@ jobs:
               *-none-any.whl) echo "error: $wheel is not platform-tagged"; exit 1 ;;
             esac
           done
+      - name: Verify the built engine version
+        run: |
+          python3 - <<'PY'
+          import ctypes
+          import os
+
+          lib = ctypes.CDLL("src/selagraph/libselagraph.so")
+          lib.selagraph_version.restype = ctypes.c_char_p
+          actual = lib.selagraph_version().decode()
+          expected = os.environ["SELAGRAPH_ENGINE_VERSION"]
+          if actual != expected:
+              raise SystemExit(f"built engine is {actual}, expected {expected}")
+          PY
+        env:
+          SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+      - name: Test the built wheel against the engine
+        run: |
+          python -m pip install --force-reinstall dist/*.whl
+          python -m unittest discover -s tests
+        env:
+          SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+          SELAGRAPH_SUITE: ${{ github.workspace }}/.selagraph-rs/testsuite
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:

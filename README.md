@@ -16,9 +16,39 @@ selagraph.version()                       # the engine version
 selagraph.parse("~~ Scope\ntype: x.y\n")  # {"ok": False, "diagnostics": …}
 ```
 
+Every verb returns the engine's JSON result as a Python dictionary and raises
+`ValueError` when the engine refuses the input (a null pointer). Result strings
+are freed with `selagraph_string_free`.
+
 The engine library is loaded from the platform library bundled in the wheel
 (`selagraph/libselagraph.*`) when present, then from `SELAGRAPH_LIB` when set,
 then from the usual names beside the package or in `target/release`.
+
+## API
+
+All C ABI verbs of engine 0.0.16 are bound:
+
+| Function | Engine verb | Result |
+|---|---|---|
+| `version()` | `selagraph_version` | the engine version string |
+| `parse(source)` | `selagraph_parse` | `{"ok": true}` or diagnostics |
+| `parse_json(source)` | `selagraph_parse_json` | `{"ok": true, "graph": …}` or diagnostics |
+| `check(source)` | `selagraph_check` | `{"ok": true, "diagnostics": []}` or diagnostics |
+| `evaluate(source, options=None)` | `selagraph_evaluate` | `{"ok": true, "graph": …}` or diagnostics |
+| `project(source, target)` | `selagraph_project` | `{"ok": true, "output": …}` or diagnostics |
+| `fmt(source)` | `selagraph_fmt` | `{"ok": true, "text": …}` or diagnostics |
+| `test(suite_dir)` | `selagraph_test` | conformance report or `{"ok": false, "error": …}` |
+| `test_files(files)` | `selagraph_test_files` | conformance report for an in-memory suite |
+| `install_files(files)` | `selagraph_install_files` | `{"ok": true, "files": N}`; `{}` clears the map |
+| `diagnostics(source)` | `selagraph_diagnostics` | live parse, static and evaluation diagnostics |
+| `matrix(source)` | `selagraph_matrix` | `{"ok": true, "matrix": […]}` or diagnostics |
+| `round_trip(source)` | `selagraph_round_trip` | `{"ok": true, "lossless": …, "differences": […]}` |
+| `describe(type_value, source=None)` | `selagraph_describe` | `{"ok": true, "description": {…}}`; `source=None` uses built-in modules |
+| `types(source=None)` | `selagraph_types` | `{"ok": true, "types": […]}`; `source=None` uses built-in modules |
+| `materialize(source, format="json")` | `selagraph_materialize` | `{"ok": true, "instances": […]}` or diagnostics |
+
+`test_files` and `install_files` accept either a mapping of path to text or its
+JSON object encoding.
 
 ## Development
 
@@ -28,13 +58,27 @@ cargo build -p selagraph-ffi --release --manifest-path ../selagraph-rs/Cargo.tom
 SELAGRAPH_LIB=../selagraph-rs/target/release/libselagraph.so python3 -m unittest discover -s tests
 ```
 
+The engine release the runtime binds is pinned in `pyproject.toml` under
+`[tool.selagraph]` as `selagraph_engine_version` (independent of the Python
+package version). The CI and release workflows check out `selagraph-rs` at tag
+`selagraph-v<engine version>` and verify that the built engine reports that
+version.
+
+The conformance suite tests are skipped unless `SELAGRAPH_SUITE` names a
+`selagraph/testsuite` checkout; set `SELAGRAPH_ENGINE_VERSION` to also assert
+the loaded engine's version.
+
 The specification is the Core and Extension series at
 [selagraph.org/docs](https://www.selagraph.org/docs/); the conformance suite is
 [selagraph/testsuite](https://github.com/selagraph/testsuite).
 
 ## Status
 
-The C ABI verbs are bound (`version`, `parse`, `parse_json`, `check`,
-`evaluate`, `project`, `fmt`, `test`). The release workflow builds the engine
-cdylib and bundles it in a platform-tagged wheel (`py3-none-<platform>`); the
-sdist carries the loader only.
+The C ABI verbs of engine 0.0.16 are bound (the table above). The release
+workflow builds the engine cdylib and bundles it in a platform-tagged wheel
+(`py3-none-manylinux_2_28_x86_64`); the sdist carries the loader only.
+
+Platform limits: the published wheel is Linux x86_64 (manylinux_2_28) only.
+Builds for Linux aarch64, macOS and Windows are not produced yet; on those
+platforms build `selagraph-ffi` locally and point `SELAGRAPH_LIB` at the
+library.
