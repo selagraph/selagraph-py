@@ -1,5 +1,19 @@
 # Publish selagraph to PyPI with Trusted Publishing (GitHub Actions OIDC).
 #
+# Each platform gets its own platform-tagged wheel with the engine cdylib
+# bundled (selagraph-ffi of selagraph/selagraph-rs built against the enprot
+# native stack), plus the pure-Python sdist:
+#
+#   manylinux_2_28_x86_64  ubuntu-latest     (manylinux_2_28_x86_64 container)
+#   manylinux_2_28_aarch64 ubuntu-24.04-arm  (manylinux_2_28_aarch64 container)
+#   macosx_11_0_x86_64     macos-15-intel
+#   macosx_11_0_arm64      macos-latest
+#   win_amd64              windows-latest
+#
+# Every build job installs its wheel and runs the tests against the pinned
+# engine version before uploading its artifact; the publish job waits for all
+# of them and verifies the complete distribution set before uploading to PyPI.
+#
 # Configure the trusted publisher on PyPI for the selagraph project:
 #   owner: selagraph, repository: selagraph-py, workflow: release.yml,
 #   environment: pypi
@@ -12,13 +26,44 @@ on:
 
 permissions:
   contents: read
-  id-token: write
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  publish:
-    name: Publish to PyPI
+  sdist:
+    name: Build sdist
     runs-on: ubuntu-latest
-    environment: pypi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the build tool
+        run: python -m pip install build
+      - name: Build the sdist (without the platform library)
+        run: python -m build --sdist
+      - name: Verify the sdist carries no platform library
+        run: python scripts/verify_dist.py --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  linux-wheels:
+    name: Linux ${{ matrix.platform }} wheel
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: manylinux_2_28_x86_64
+            os: ubuntu-latest
+            image: quay.io/pypa/manylinux_2_28_x86_64
+          - platform: manylinux_2_28_aarch64
+            os: ubuntu-24.04-arm
+            image: quay.io/pypa/manylinux_2_28_aarch64
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,10 +75,6 @@ jobs:
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['selagraph']['selagraph_engine_version'])")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=selagraph-v$version" >> "$GITHUB_OUTPUT"
-      - name: Install the build tool
-        run: python -m pip install build
-      - name: Build the sdist (without the platform library)
-        run: python -m build --sdist
       - name: Check out the engine at its release tag
         uses: actions/checkout@v4
         with:
@@ -41,47 +82,124 @@ jobs:
           path: .selagraph-rs
           ref: ${{ steps.engine.outputs.tag }}
           submodules: recursive
-      - name: Build the platform wheel in a manylinux container
-        run: |
-          docker run --rm -v "$PWD:/src" -w /src quay.io/pypa/manylinux_2_28_x86_64 /bin/bash -c '
-            set -eux
-            export PATH="/opt/python/cp312-cp312/bin:$PATH"
-            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-            source /root/.cargo/env
-            if ! command -v cmake >/dev/null 2>&1; then dnf install -y cmake; fi
-            if ! command -v pkg-config >/dev/null 2>&1; then dnf install -y pkgconf-pkg-config; fi
-            cargo fetch --locked --manifest-path .selagraph-rs/Cargo.toml
-            bash .selagraph-rs/scripts/ci/prepare-botan-src.sh
-            bash .selagraph-rs/scripts/ci/install-botan.sh
-            source .selagraph-rs/target/ci-env.sh
-            cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
-            cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
-            /opt/python/cp312-cp312/bin/python -m pip install --quiet build
-            SELAGRAPH_WHEEL_PLATFORM=manylinux_2_28_x86_64 /opt/python/cp312-cp312/bin/python -m build --wheel
-          '
-      - name: Verify the wheel carries the engine library
-        run: |
-          python -m zipfile -l dist/*.whl | grep -q 'selagraph/libselagraph.so'
-          for wheel in dist/*.whl; do
-            case "$wheel" in
-              *-none-any.whl) echo "error: $wheel is not platform-tagged"; exit 1 ;;
-            esac
-          done
-      - name: Verify the built engine version
-        run: |
-          python3 - <<'PY'
-          import ctypes
-          import os
-
-          lib = ctypes.CDLL("src/selagraph/libselagraph.so")
-          lib.selagraph_version.restype = ctypes.c_char_p
-          actual = lib.selagraph_version().decode()
-          expected = os.environ["SELAGRAPH_ENGINE_VERSION"]
-          if actual != expected:
-              raise SystemExit(f"built engine is {actual}, expected {expected}")
-          PY
+      - name: Cache Botan prefix
+        uses: actions/cache@v4
+        with:
+          path: .selagraph-rs/target/ci-stack
+          key: botan-static-${{ matrix.platform }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/install-botan.sh', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Cache rnp-src build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .selagraph-rs/target/rnp-src-botan-cache
+            .selagraph-rs/target/*/rnp-src-botan-cache
+            .selagraph-rs/target/release/build/rnp-sys-*/out
+            .selagraph-rs/target/*/release/build/rnp-sys-*/out
+          key: rnp-src-${{ matrix.platform }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Build and test the manylinux wheel
         env:
+          SELAGRAPH_WHEEL_PLATFORM: ${{ matrix.platform }}
           SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -e SELAGRAPH_WHEEL_PLATFORM \
+            -e SELAGRAPH_ENGINE_VERSION \
+            ${{ matrix.image }} /bin/bash -c '
+              set -eux
+              export PATH="/opt/python/cp312-cp312/bin:$PATH"
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              source /root/.cargo/env
+              if ! command -v cmake >/dev/null 2>&1; then dnf install -y cmake; fi
+              if ! command -v pkg-config >/dev/null 2>&1; then dnf install -y pkgconf-pkg-config; fi
+              bash .selagraph-rs/scripts/ci/prepare-botan-src.sh
+              bash .selagraph-rs/scripts/ci/install-botan.sh
+              source .selagraph-rs/target/ci-env.sh
+              cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
+              cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
+              python -m pip install --quiet build
+              python -m build --wheel
+              python -m pip install --quiet --force-reinstall dist/*.whl
+              SELAGRAPH_SUITE=/src/.selagraph-rs/testsuite python -m unittest discover -s tests
+            '
+      - name: Verify the wheel platform tag and bundled engine library
+        run: python scripts/verify_dist.py --platform "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  macos-wheels:
+    name: macOS ${{ matrix.platform }} wheel
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macosx_11_0_x86_64
+            os: macos-15-intel
+          - platform: macosx_11_0_arm64
+            os: macos-latest
+    env:
+      # The engine cdylib (and the static Botan/librnp) target macOS 11, the
+      # floor of the wheel tags above (11.0 is also the arm64 Python floor).
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read the engine version from pyproject.toml
+        id: engine
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['selagraph']['selagraph_engine_version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=selagraph-v$version" >> "$GITHUB_OUTPUT"
+      - name: Check out the engine at its release tag
+        uses: actions/checkout@v4
+        with:
+          repository: selagraph/selagraph-rs
+          path: .selagraph-rs
+          ref: ${{ steps.engine.outputs.tag }}
+          submodules: recursive
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Toolchain fingerprint
+        id: tc
+        run: |
+          cxx_version="$( (c++ --version 2>/dev/null || clang++ --version 2>/dev/null || g++ --version 2>/dev/null) | head -n 1)"
+          echo "fingerprint=$(printf '%s' "$cxx_version" | tr -c 'A-Za-z0-9.' '_')" >> "$GITHUB_OUTPUT"
+      - name: Cache Botan prefix
+        uses: actions/cache@v4
+        with:
+          path: .selagraph-rs/target/ci-stack
+          key: botan-static-${{ runner.os }}-${{ runner.arch }}-${{ steps.tc.outputs.fingerprint }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/install-botan.sh', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Cache rnp-src build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .selagraph-rs/target/rnp-src-botan-cache
+            .selagraph-rs/target/*/rnp-src-botan-cache
+            .selagraph-rs/target/release/build/rnp-sys-*/out
+            .selagraph-rs/target/*/release/build/rnp-sys-*/out
+          key: rnp-src-${{ runner.os }}-${{ runner.arch }}-${{ steps.tc.outputs.fingerprint }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Prepare the native stack (Botan source)
+        run: bash .selagraph-rs/scripts/ci/prepare-botan-src.sh
+      - name: Build the native stack (static Botan 3)
+        run: bash .selagraph-rs/scripts/ci/install-botan.sh
+      - name: Build the C ABI
+        run: cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
+      - name: Bundle the engine library in the package
+        run: cp .selagraph-rs/target/release/libselagraph.dylib src/selagraph/libselagraph.dylib
+      - name: Install the build tool
+        run: python -m pip install build
+      - name: Build the platform wheel
+        env:
+          SELAGRAPH_WHEEL_PLATFORM: ${{ matrix.platform }}
+        run: python -m build --wheel
+      - name: Verify the wheel platform tag and bundled engine library
+        run: python scripts/verify_dist.py --platform "${{ matrix.platform }}"
       - name: Test the built wheel against the engine
         run: |
           python -m pip install --force-reinstall dist/*.whl
@@ -89,6 +207,96 @@ jobs:
         env:
           SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
           SELAGRAPH_SUITE: ${{ github.workspace }}/.selagraph-rs/testsuite
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  windows-wheel:
+    name: Windows x86_64 wheel
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read the engine version from pyproject.toml
+        id: engine
+        shell: pwsh
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['selagraph']['selagraph_engine_version'])"
+          "version=$version" | Out-File -Append -Encoding ascii $Env:GITHUB_OUTPUT
+          "tag=selagraph-v$version" | Out-File -Append -Encoding ascii $Env:GITHUB_OUTPUT
+      - name: Check out the engine at its release tag
+        uses: actions/checkout@v4
+        with:
+          repository: selagraph/selagraph-rs
+          path: .selagraph-rs
+          ref: ${{ steps.engine.outputs.tag }}
+          submodules: recursive
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache MSVC native stack
+        uses: actions/cache@v4
+        with:
+          path: .selagraph-rs/target/ci-stack
+          key: msvc-stack-${{ runner.arch }}-${{ steps.engine.outputs.version }}-3.7.0-${{ hashFiles('.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/install-windows.ps1') }}
+      - name: Build the static MSVC native stack
+        shell: pwsh
+        working-directory: .selagraph-rs
+        env:
+          BOTAN_VERSION: "3.7.0"
+          GIT_REDIRECT_STDERR: "2>&1"
+        run: ./scripts/ci/install-windows.ps1
+      - name: Build the C ABI
+        run: cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
+      - name: Bundle the engine library in the package
+        shell: pwsh
+        run: |
+          if (-not (Test-Path .selagraph-rs/target/release/selagraph.dll)) { throw "selagraph.dll was not built" }
+          Copy-Item .selagraph-rs/target/release/selagraph.dll src/selagraph/selagraph.dll
+      - name: Install the build tool
+        run: python -m pip install build
+      - name: Build the platform wheel
+        env:
+          SELAGRAPH_WHEEL_PLATFORM: win_amd64
+        run: python -m build --wheel
+      - name: Verify the wheel platform tag and bundled engine library
+        run: python scripts/verify_dist.py --platform win_amd64
+      - name: Test the built wheel against the engine
+        shell: pwsh
+        env:
+          SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+          SELAGRAPH_SUITE: ${{ github.workspace }}/.selagraph-rs/testsuite
+        run: |
+          python -m pip install --force-reinstall (Get-ChildItem dist/*.whl).FullName
+          python -m unittest discover -s tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-win_amd64
+          path: dist/*.whl
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: [sdist, linux-wheels, macos-wheels, windows-wheel]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify the complete distribution set
+        run: python scripts/verify_dist.py --all
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
