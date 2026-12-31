@@ -40,6 +40,14 @@ __all__ = [
     "describe",
     "types",
     "materialize",
+    "diff",
+    "merge",
+    "review",
+    "convert",
+    "render",
+    "protect",
+    "verify_chain",
+    "lock",
 ]
 __version__ = "0.0.7"
 
@@ -63,6 +71,19 @@ _JSON_VERBS = {
     "selagraph_describe": [ctypes.c_char_p, ctypes.c_char_p],
     "selagraph_types": [ctypes.c_char_p],
     "selagraph_materialize": [ctypes.c_char_p, ctypes.c_char_p],
+    "selagraph_diff": [ctypes.c_char_p, ctypes.c_char_p],
+    "selagraph_merge": [
+        ctypes.c_char_p,
+        ctypes.c_char_p,
+        ctypes.c_char_p,
+        ctypes.c_char_p,
+    ],
+    "selagraph_review": [ctypes.c_char_p, ctypes.c_char_p],
+    "selagraph_convert": [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p],
+    "selagraph_render": [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p],
+    "selagraph_protect": [ctypes.c_char_p, ctypes.c_char_p],
+    "selagraph_verify_chain": [ctypes.c_char_p, ctypes.c_char_p],
+    "selagraph_lock": [ctypes.c_char_p],
 }
 
 
@@ -114,17 +135,17 @@ def _encode(text: Optional[str]) -> Optional[bytes]:
     return None if text is None else text.encode("utf-8")
 
 
-def _json_text(value: Optional[Union[Mapping[str, str], str]], argument: str) -> Optional[bytes]:
-    """Encode a mapping-of-path-to-text argument as the expected JSON object."""
+def _json_text(
+    value: Optional[Union[Mapping[str, Any], str]], argument: str
+) -> Optional[bytes]:
+    """Encode an optional JSON object argument: a mapping or its JSON text."""
     if value is None:
         return None
     if isinstance(value, str):
         return value.encode("utf-8")
     if isinstance(value, Mapping):
         return json.dumps(dict(value)).encode("utf-8")
-    raise TypeError(
-        f"{argument} must be a mapping of path to text or a JSON object string"
-    )
+    raise TypeError(f"{argument} must be a mapping or a JSON object string")
 
 
 def _call(verb: str, *args: Optional[bytes]) -> Dict[str, Any]:
@@ -171,13 +192,28 @@ def check(source: str) -> Dict[str, Any]:
     return _call("selagraph_check", _encode(source))
 
 
-def evaluate(source: str, options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def evaluate(
+    source: str,
+    options: Optional[Union[Mapping[str, Any], str]] = None,
+) -> Dict[str, Any]:
     """Evaluate a document and return its evaluated graph as JSON.
 
-    ``options`` is reserved for the evaluation options; pass None.
+    ``options`` is an optional mapping (or its JSON encoding) with either
+    value:
+
+    ``limits``
+        an object of the evaluator's baseline budgets ``steps``,
+        ``iterations``, ``depth`` and ``output`` (the document's own
+        ``limits { ... }`` node overrides the fields it names);
+    ``inputs``
+        an object of external input name to JSON value, bound before the
+        document's own ``let`` bindings.
+
+    Returns ``{"ok": True, "graph": {...}}`` or ``{"ok": False,
+    "diagnostics": [...]}``, or ``{"ok": False, "error": "..."}`` for an
+    unknown option.
     """
-    encoded = None if options is None else json.dumps(options).encode("utf-8")
-    return _call("selagraph_evaluate", _encode(source), encoded)
+    return _call("selagraph_evaluate", _encode(source), _json_text(options, "options"))
 
 
 def project(source: str, target: str) -> Dict[str, Any]:
@@ -286,3 +322,154 @@ def materialize(source: str, format: str = "json") -> Dict[str, Any]:
     [{"path", "type", "text"}]}`` or diagnostics.
     """
     return _call("selagraph_materialize", _encode(source), _encode(format))
+
+
+def diff(base: str, source: str) -> Dict[str, Any]:
+    """Semantic diff of two Selagraph documents (Extension 10).
+
+    Returns ``{"ok": True, "equal": True, "diff": []}`` when the graphs are
+    equal, ``{"ok": True, "equal": False, "diff": [...]}`` where each change
+    names its ``kind``, ``target`` and operation fields, or ``{"ok": False,
+    "diagnostics": [...]}`` when a document does not parse or the graphs do
+    not share a root type (SG-Diff-004).
+    """
+    return _call("selagraph_diff", _encode(base), _encode(source))
+
+
+def merge(
+    base: str,
+    ours: str,
+    theirs: str,
+    policy: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Three-way merge of ``ours`` and ``theirs`` against a common ``base``.
+
+    ``policy`` resolves conflicts: ``"ours"``, ``"theirs"`` or ``"both"``;
+    None leaves conflicts unresolved. Returns ``{"ok": True, "conflicts":
+    [...], "text": "...", "document": {...}}`` when clean or resolved (a
+    resolved conflict names its ``resolution``), ``{"ok": False,
+    "diagnostics": [...], "conflicts": [...]}`` with SG-Diff-002 per
+    unresolved conflict, or ``{"ok": False, "error": "..."}`` for an unknown
+    policy.
+    """
+    return _call(
+        "selagraph_merge",
+        _encode(base),
+        _encode(ours),
+        _encode(theirs),
+        _encode(policy),
+    )
+
+
+def review(source: Optional[str], base: Optional[str] = None) -> Dict[str, Any]:
+    """List the review annotations of a document (Extension 10).
+
+    ``source`` is the reviewed document and ``base`` an optional baseline;
+    with a baseline the result also carries the semantic diff from ``base``
+    to ``source`` (``equal`` and ``diff``). When ``source`` is None and
+    ``base`` is given, ``base`` is reviewed alone. Returns ``{"ok": True,
+    "reviews": [{"path", "reviewer", "date", "target", "state", "text"},
+    ...]}`` or ``{"ok": False, "diagnostics": [...], "reviews": [...]}``
+    when an annotation state is invalid (SG-Diff-003) or a document does
+    not parse (SG-Diff-004).
+    """
+    return _call("selagraph_review", _encode(base), _encode(source))
+
+
+def convert(
+    source: str,
+    from_surface: str,
+    to_surface: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Convert a document between surfaces (Extension 2).
+
+    Surfaces are ``sel``, ``asciidoc`` (``adoc``), ``markdown`` (``md``) and
+    ``pandoc-json`` (``pandoc``). ``to_surface`` defaults to ``sel`` when
+    None or empty. Returns ``{"ok": True, "text": "...", "losses":
+    [{"path", "reason"}], "diagnostics": [...]}``, ``{"ok": False,
+    "diagnostics": [...]}`` when the conversion fails, or ``{"ok": False,
+    "error": "..."}`` for an unknown surface.
+    """
+    return _call(
+        "selagraph_convert",
+        _encode(source),
+        _encode(from_surface),
+        _encode(to_surface),
+    )
+
+
+def render(
+    source: str,
+    target: str,
+    options: Optional[Union[Mapping[str, Any], str]] = None,
+) -> Dict[str, Any]:
+    """Render a document to a projection target with the render options.
+
+    ``target`` is one of ``json``, ``yaml``, ``xml``, ``csv``, ``text``,
+    ``jsonld``, ``html``, ``pdf`` or ``svg``. ``options`` is an optional
+    mapping (or its JSON encoding) with any of ``theme``, ``highlight``,
+    ``stream``, ``source_map``, ``locale``, ``view``, ``holder``,
+    ``capabilities``, ``keys`` and ``now``. Returns ``{"ok": True,
+    "output": "...", "losses": [{"path", "reason"}], ...}`` — with
+    ``source_map`` or ``chunks`` where requested, and ``output_hex`` instead
+    of ``output`` when the bytes are not valid UTF-8 — ``{"ok": False,
+    "diagnostics": [...]}`` on failure, or ``{"ok": False, "error": "..."}``
+    for unknown options.
+    """
+    return _call(
+        "selagraph_render",
+        _encode(source),
+        _encode(target),
+        _json_text(options, "options"),
+    )
+
+
+def protect(
+    source: str,
+    options: Optional[Union[Mapping[str, Any], str]] = None,
+) -> Dict[str, Any]:
+    """Protect a document (Extension 7).
+
+    Classifies its nodes, encrypts protected content, mutes muted content
+    into the declared store and signs its chain anchors. ``options`` is an
+    optional mapping (or its JSON encoding) with any of ``holder``,
+    ``capabilities``, ``keys``, ``now`` and ``target``. Returns ``{"ok":
+    True, "target": "...", "output": "...", "classifications": {...},
+    "anchors": [...], "muted": {...}, "protected": [...]}`` or
+    ``{"ok": False, "diagnostics": [...]}``; unknown options return
+    ``{"ok": False, "error": "..."}``.
+    """
+    return _call(
+        "selagraph_protect",
+        _encode(source),
+        _json_text(options, "options"),
+    )
+
+
+def verify_chain(
+    source: str,
+    options: Optional[Union[Mapping[str, Any], str]] = None,
+) -> Dict[str, Any]:
+    """Verify the chain anchors of a document (Extension 7).
+
+    ``options`` is an optional mapping (or its JSON encoding) with any of
+    ``holder``, ``capabilities``, ``keys`` and ``now``. Returns ``{"ok":
+    True, "anchors": [{"id", "path", "ok", "reason"}, ...]}`` (empty when
+    the document carries no chain anchor) or ``{"ok": False, "diagnostics":
+    [...]}`` with SG-Security-007 for a failed anchor.
+    """
+    return _call(
+        "selagraph_verify_chain",
+        _encode(source),
+        _json_text(options, "options"),
+    )
+
+
+def lock(source: str) -> Dict[str, Any]:
+    """Resolve the model imports of a document into lockfile content.
+
+    Nothing is written to disk. Returns ``{"ok": True, "lock": "<yaml>",
+    "entries": {<module>: {"version", "location", "checksum"}}}`` or
+    ``{"ok": False, "diagnostics": [...]}``.
+    """
+    return _call("selagraph_lock", _encode(source))

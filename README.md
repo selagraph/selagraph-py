@@ -26,7 +26,7 @@ then from the usual names beside the package or in `target/release`.
 
 ## API
 
-All C ABI verbs of engine 0.0.17 are bound:
+All C ABI verbs of engine 0.0.18 are bound:
 
 | Function | Engine verb | Result |
 |---|---|---|
@@ -46,9 +46,19 @@ All C ABI verbs of engine 0.0.17 are bound:
 | `describe(type_value, source=None)` | `selagraph_describe` | `{"ok": true, "description": {…}}`; `source=None` uses built-in modules |
 | `types(source=None)` | `selagraph_types` | `{"ok": true, "types": […]}`; `source=None` uses built-in modules |
 | `materialize(source, format="json")` | `selagraph_materialize` | `{"ok": true, "instances": […]}` or diagnostics |
+| `diff(base, source)` | `selagraph_diff` | `{"ok": true, "equal": …, "diff": […]}` or diagnostics |
+| `merge(base, ours, theirs, policy=None)` | `selagraph_merge` | merged text and document, or unresolved conflicts |
+| `review(source, base=None)` | `selagraph_review` | `{"ok": true, "reviews": […]}` and, with a baseline, `equal`/`diff` |
+| `convert(source, from_surface, to_surface=None)` | `selagraph_convert` | `{"ok": true, "text": …, "losses": […], "diagnostics": […]}` |
+| `render(source, target, options=None)` | `selagraph_render` | `{"ok": true, "output": …, "losses": […]}` with options |
+| `protect(source, options=None)` | `selagraph_protect` | protected output, classifications, anchors and muted map |
+| `verify_chain(source, options=None)` | `selagraph_verify_chain` | `{"ok": true, "anchors": […]}` or diagnostics |
+| `lock(source)` | `selagraph_lock` | `{"ok": true, "lock": …, "entries": {…}}` or diagnostics |
 
 `test_files` and `install_files` accept either a mapping of path to text or its
-JSON object encoding.
+JSON object encoding. `evaluate` accepts its `limits` and `inputs` options;
+`render`, `protect` and `verify_chain` accept their option objects (a mapping or
+its JSON encoding).
 
 ## Development
 
@@ -74,7 +84,7 @@ The specification is the Core and Extension series at
 
 ## Status
 
-The C ABI verbs of engine 0.0.17 are bound (the table above). The release
+The C ABI verbs of engine 0.0.18 are bound (the table above). The release
 workflow builds the engine cdylib against the enprot native stack (static
 Botan 3 and librnp) and bundles it in platform-tagged wheels:
 
