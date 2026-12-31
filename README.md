@@ -26,7 +26,7 @@ then from the usual names beside the package or in `target/release`.
 
 ## API
 
-All C ABI verbs of engine 0.0.16 are bound:
+All C ABI verbs of engine 0.0.17 are bound:
 
 | Function | Engine verb | Result |
 |---|---|---|
@@ -74,7 +74,7 @@ The specification is the Core and Extension series at
 
 ## Status
 
-The C ABI verbs of engine 0.0.16 are bound (the table above). The release
+The C ABI verbs of engine 0.0.17 are bound (the table above). The release
 workflow builds the engine cdylib and bundles it in a platform-tagged wheel
 (`py3-none-manylinux_2_28_x86_64`); the sdist carries the loader only.
 
