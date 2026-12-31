@@ -27,6 +27,31 @@ jobs:
           ref: ${{ steps.engine.outputs.tag }}
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
+      - name: Cache Botan source
+        uses: actions/cache@v4
+        with:
+          path: .selagraph-rs/target/ci-botan-src
+          key: botan-src-${{ runner.os }}-${{ runner.arch }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Cache Botan prefix
+        uses: actions/cache@v4
+        with:
+          path: .selagraph-rs/target/ci-stack
+          key: botan-static-${{ runner.os }}-${{ runner.arch }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/install-botan.sh', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Cache rnp-src build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .selagraph-rs/target/rnp-src-botan-cache
+            .selagraph-rs/target/*/rnp-src-botan-cache
+            .selagraph-rs/target/release/build/rnp-sys-*/out
+            .selagraph-rs/target/debug/build/rnp-sys-*/out
+          key: rnp-src-${{ runner.os }}-${{ runner.arch }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Fetch the engine dependencies
+        run: cargo fetch --locked --manifest-path .selagraph-rs/Cargo.toml
+      - name: Prepare the native stack (Botan source)
+        run: bash .selagraph-rs/scripts/ci/prepare-botan-src.sh
+      - name: Build the native stack (static Botan 3)
+        run: bash .selagraph-rs/scripts/ci/install-botan.sh
       - name: Build the C ABI
         run: cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
       - name: Verify the built engine version

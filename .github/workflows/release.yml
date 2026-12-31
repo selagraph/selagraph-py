@@ -45,8 +45,15 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src quay.io/pypa/manylinux_2_28_x86_64 /bin/bash -c '
             set -eux
+            export PATH="/opt/python/cp312-cp312/bin:$PATH"
             curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             source /root/.cargo/env
+            if ! command -v cmake >/dev/null 2>&1; then dnf install -y cmake; fi
+            if ! command -v pkg-config >/dev/null 2>&1; then dnf install -y pkgconf-pkg-config; fi
+            cargo fetch --locked --manifest-path .selagraph-rs/Cargo.toml
+            bash .selagraph-rs/scripts/ci/prepare-botan-src.sh
+            bash .selagraph-rs/scripts/ci/install-botan.sh
+            source .selagraph-rs/target/ci-env.sh
             cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
             cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
             /opt/python/cp312-cp312/bin/python -m pip install --quiet build
