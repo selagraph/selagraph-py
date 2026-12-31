@@ -75,10 +75,21 @@ The specification is the Core and Extension series at
 ## Status
 
 The C ABI verbs of engine 0.0.17 are bound (the table above). The release
-workflow builds the engine cdylib and bundles it in a platform-tagged wheel
-(`py3-none-manylinux_2_28_x86_64`); the sdist carries the loader only.
+workflow builds the engine cdylib against the enprot native stack (static
+Botan 3 and librnp) and bundles it in platform-tagged wheels:
 
-Platform limits: the published wheel is Linux x86_64 (manylinux_2_28) only.
-Builds for Linux aarch64, macOS and Windows are not produced yet; on those
-platforms build `selagraph-ffi` locally and point `SELAGRAPH_LIB` at the
-library.
+| Platform | Wheel tag |
+|---|---|
+| Linux x86_64 | `py3-none-manylinux_2_28_x86_64` |
+| Linux aarch64 | `py3-none-manylinux_2_28_aarch64` |
+| macOS x86_64 (macOS 11+) | `py3-none-macosx_11_0_x86_64` |
+| macOS arm64 (macOS 11+) | `py3-none-macosx_11_0_arm64` |
+| Windows x86_64 | `py3-none-win_amd64` |
+
+The wheels are self-contained: the bundled engine library links Botan and
+librnp statically and needs no runtime library path (only the platform C++
+runtime, which librnp also links). The sdist carries the loader only.
+
+On any other platform (for example Linux musl, or a 32-bit architecture),
+build `selagraph-ffi` from selagraph/selagraph-rs locally and point
+`SELAGRAPH_LIB` at the library.
