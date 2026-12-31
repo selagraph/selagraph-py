@@ -277,6 +277,7 @@ class SelagraphRuntimeTest(unittest.TestCase):
                     "cham.piece",
                     "cham.reference",
                     "cham.registry",
+                    "cham.subordinate",
                     "cham.text-block",
                     "rice.definition",
                     "rice.note",
@@ -462,7 +463,7 @@ class SelagraphRuntimeTest(unittest.TestCase):
         theme_error = selagraph.render(source, "html", {"theme": "neon"})
         self.assertFalse(theme_error["ok"])
         self.assertIn("unknown theme", theme_error["error"])
-        target_error = selagraph.render(source, "rxl")
+        target_error = selagraph.render(source, "htmk")
         self.assertFalse(target_error["ok"])
         self.assertEqual(target_error["diagnostics"][0]["code"], "SG-Unresolved-006")
         as_text = selagraph.render(
