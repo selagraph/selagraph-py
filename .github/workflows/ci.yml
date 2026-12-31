@@ -10,21 +10,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read the engine version from pyproject.toml
+        id: engine
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['selagraph']['selagraph_engine_version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=selagraph-v$version" >> "$GITHUB_OUTPUT"
       - name: Check out the engine
         uses: actions/checkout@v4
         with:
           repository: selagraph/selagraph-rs
           path: .selagraph-rs
+          ref: ${{ steps.engine.outputs.tag }}
           submodules: recursive
       - uses: dtolnay/rust-toolchain@stable
       - name: Build the C ABI
         run: cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
+      - name: Verify the built engine version
+        run: |
+          python3 - <<'PY'
+          import ctypes
+          import os
+
+          lib = ctypes.CDLL(".selagraph-rs/target/release/libselagraph.so")
+          lib.selagraph_version.restype = ctypes.c_char_p
+          actual = lib.selagraph_version().decode()
+          expected = os.environ["SELAGRAPH_ENGINE_VERSION"]
+          if actual != expected:
+              raise SystemExit(f"built engine is {actual}, expected {expected}")
+          PY
+        env:
+          SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
       - name: Bundle the engine library in the package
         run: cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
       - run: pip install .
       - run: python3 -m unittest discover -s tests
         env:
+          SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
           SELAGRAPH_SUITE: ${{ github.workspace }}/.selagraph-rs/testsuite
