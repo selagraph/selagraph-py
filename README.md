@@ -26,7 +26,7 @@ then from the usual names beside the package or in `target/release`.
 
 ## API
 
-All C ABI verbs of engine 0.0.18 are bound:
+All C ABI verbs of engine 0.0.19 are bound:
 
 | Function | Engine verb | Result |
 |---|---|---|
@@ -84,7 +84,7 @@ The specification is the Core and Extension series at
 
 ## Status
 
-The C ABI verbs of engine 0.0.18 are bound (the table above). The release
+The C ABI verbs of engine 0.0.19 are bound (the table above). The release
 workflow builds the engine cdylib against the enprot native stack (static
 Botan 3 and librnp) and bundles it in platform-tagged wheels:
 
