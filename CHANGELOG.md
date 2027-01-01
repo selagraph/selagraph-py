@@ -14,8 +14,7 @@
 - Bind the engine 0.0.20 C ABI verbs: `import_lml`, `export_lml`,
   `lml_round_trip`, `profile_info`, `profile_validate` and `evaluator_check`.
 - Release `musllinux_1_2_x86_64` and `musllinux_1_2_aarch64` wheels, built
-  with the engine's zig musl cross toolchain and tested in the musllinux
-  containers.
+  and tested inside the musllinux containers.
 - Wheel inspection covers the musllinux platform tags
   (`scripts/verify_dist.py`).
 - Document that Windows arm64 is not built: the engine's static MSVC native
