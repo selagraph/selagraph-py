@@ -26,7 +26,7 @@ then from the usual names beside the package or in `target/release`.
 
 ## API
 
-All C ABI verbs of engine 0.0.20 are bound:
+All C ABI verbs of engine 0.0.21 are bound:
 
 | Function | Engine verb | Result |
 |---|---|---|
@@ -85,7 +85,8 @@ version.
 
 The conformance suite tests are skipped unless `SELAGRAPH_SUITE` names a
 `selagraph/testsuite` checkout; set `SELAGRAPH_ENGINE_VERSION` to also assert
-the loaded engine's version.
+the loaded engine's version. Engine 0.0.21 carries the 527-case suite (527
+passed, 0 failed).
 
 The specification is the Core and Extension series at
 [selagraph.org/docs](https://www.selagraph.org/docs/); the conformance suite is
@@ -96,7 +97,7 @@ The specification is the Core and Extension series at
 The Python package version (`[project].version`) and the engine pin
 (`[tool.selagraph].selagraph_engine_version`) are independent. A package
 release pins the engine release it was built and tested against: Python
-0.0.8 pins engine 0.0.20 (`selagraph-v0.0.20`). Updating the engine pin is a
+0.0.9 pins engine 0.0.21 (`selagraph-v0.0.21`). Updating the engine pin is a
 separate change from bumping the Python package version.
 
 The sdist carries only the pure-Python loader. On a platform without a
@@ -107,7 +108,9 @@ or on the library search path).
 
 ## Status
 
-The C ABI verbs of engine 0.0.20 are bound (the table above). The release
+The C ABI verbs of engine 0.0.21 are bound (the table above). Engine 0.0.21
+ships the 527-case conformance suite (`selagraph/testsuite`), which the
+runtime runs in CI and in the release builds. The release
 workflow builds the engine cdylib against the enprot native stack (static
 Botan 3 and librnp) and bundles it in platform-tagged wheels:
 

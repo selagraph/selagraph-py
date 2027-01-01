@@ -55,7 +55,7 @@ __all__ = [
     "profile_validate",
     "evaluator_check",
 ]
-__version__ = "0.0.8"
+__version__ = "0.0.9"
 
 _LIB = None
 
@@ -420,10 +420,11 @@ def render(
     """Render a document to a projection target with the render options.
 
     ``target`` is one of ``json``, ``yaml``, ``xml``, ``csv``, ``text``,
-    ``jsonld``, ``html``, ``pdf``, ``svg``, ``toml``, ``lml``, ``urn``,
-    ``rdf``, ``mathml``, ``latex``, ``omml``, ``openmath``, ``cml``,
+    ``jsonld``, ``html``, ``pdf``, ``svg``, ``epub``, ``toml``, ``lml``,
+    ``urn``, ``rdf``, ``mathml``, ``latex``, ``omml``, ``openmath``, ``cml``,
     ``skos``, ``rxl``, ``niso-sts``, ``jats``, ``dita``, ``s1000d``,
-    ``iirds``, ``aas-json``, ``linkml``, ``shacl``, ``owl`` or ``xliff``.
+    ``iirds``, ``aas-json``, ``linkml``, ``shacl``, ``owl``, ``xliff``,
+    ``mermaid``, ``plantuml`` or ``gml``.
     ``options`` is an optional
     mapping (or its JSON encoding) with any of ``theme``, ``highlight``,
     ``stream``, ``source_map``, ``locale``, ``view``, ``holder``,

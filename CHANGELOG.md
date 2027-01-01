@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.0.9 — 2027-01-01
+
+### Changed
+
+- Pin the embedded engine to selagraph 0.0.21 (tag `selagraph-v0.0.21`),
+  cut from the 527-case conformance suite (19 new cases over the 508 of
+  0.0.20: core-1 references, r7 recovery, ext-rules rules, core-2 templates,
+  core-0 interoperability, and rst/markdown surfaces).
+- Run the conformance tests against the 527-case suite: 527 passed, 0 failed.
+- Engine 0.0.21 carries the same C ABI verbs, built-in vocabulary, render
+  targets and `%PDF-2.0` (PDF/UA-2) output as 0.0.20.
+
+### Added
+
+- Cover every projection target of engine 0.0.21 in the render tests,
+  including `epub`, `mermaid`, `plantuml` and `gml`.
+
 ## 0.0.8 — 2027-01-01
 
 ### Changed
