@@ -108,11 +108,15 @@ jobs:
         env:
           SELAGRAPH_WHEEL_PLATFORM: ${{ matrix.platform }}
           SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+          # GNUInstallDirs on RHEL-based manylinux images installs librnp to
+          # lib64; rnp-src looks for librnp.a under <prefix>/lib.
+          RNP_CMAKE_ARGS: "-DCMAKE_INSTALL_LIBDIR=lib"
         run: |
           docker run --rm \
             -v "$PWD:/src" -w /src \
             -e SELAGRAPH_WHEEL_PLATFORM \
             -e SELAGRAPH_ENGINE_VERSION \
+            -e RNP_CMAKE_ARGS \
             ${{ matrix.image }} /bin/bash -c '
               set -eux
               export PATH="/opt/python/cp312-cp312/bin:$PATH"
@@ -187,11 +191,13 @@ jobs:
         env:
           SELAGRAPH_WHEEL_PLATFORM: ${{ matrix.platform }}
           SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+          RNP_CMAKE_ARGS: "-DCMAKE_INSTALL_LIBDIR=lib"
         run: |
           docker run --rm \
             -v "$PWD:/src" -w /src \
             -e SELAGRAPH_WHEEL_PLATFORM \
             -e SELAGRAPH_ENGINE_VERSION \
+            -e RNP_CMAKE_ARGS \
             ${{ matrix.image }} /bin/bash -c '
               set -eux
               export PATH="/opt/python/cp312-cp312/bin:$PATH"
