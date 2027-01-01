@@ -6,9 +6,17 @@
 #
 #   manylinux_2_28_x86_64  ubuntu-latest     (manylinux_2_28_x86_64 container)
 #   manylinux_2_28_aarch64 ubuntu-24.04-arm  (manylinux_2_28_aarch64 container)
+#   musllinux_1_2_x86_64   ubuntu-latest     (musllinux_1_2_x86_64 container)
+#   musllinux_1_2_aarch64  ubuntu-24.04-arm  (musllinux_1_2_aarch64 container)
 #   macosx_11_0_x86_64     macos-15-intel
 #   macosx_11_0_arm64      macos-latest
 #   win_amd64              windows-latest
+#
+# Windows arm64 (win_arm64) is not built: the engine's static MSVC native
+# stack (scripts/ci/install-windows.ps1) is x64-only — it enters `-arch=x64`
+# and builds x64 Botan/librnp — so there is no arm64 enprot C ABI library to
+# bundle. Windows arm64 users build selagraph-ffi locally and point
+# SELAGRAPH_LIB at it (see README.md).
 #
 # Every build job installs its wheel and runs the tests against the pinned
 # engine version before uploading its artifact; the publish job waits for all
@@ -100,11 +108,15 @@ jobs:
         env:
           SELAGRAPH_WHEEL_PLATFORM: ${{ matrix.platform }}
           SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+          # GNUInstallDirs on RHEL-based manylinux images installs librnp to
+          # lib64; rnp-src looks for librnp.a under <prefix>/lib.
+          RNP_CMAKE_ARGS: "-DCMAKE_INSTALL_LIBDIR=lib"
         run: |
           docker run --rm \
             -v "$PWD:/src" -w /src \
             -e SELAGRAPH_WHEEL_PLATFORM \
             -e SELAGRAPH_ENGINE_VERSION \
+            -e RNP_CMAKE_ARGS \
             ${{ matrix.image }} /bin/bash -c '
               set -eux
               export PATH="/opt/python/cp312-cp312/bin:$PATH"
@@ -116,6 +128,87 @@ jobs:
               bash .selagraph-rs/scripts/ci/install-botan.sh
               source .selagraph-rs/target/ci-env.sh
               cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
+              cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
+              python -m pip install --quiet build
+              python -m build --wheel
+              python -m pip install --quiet --force-reinstall dist/*.whl
+              SELAGRAPH_SUITE=/src/.selagraph-rs/testsuite python -m unittest discover -s tests
+            '
+      - name: Verify the wheel platform tag and bundled engine library
+        run: python scripts/verify_dist.py --platform "${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.platform }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  musl-wheels:
+    name: Linux musl ${{ matrix.platform }} wheel
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: musllinux_1_2_x86_64
+            os: ubuntu-latest
+            image: quay.io/pypa/musllinux_1_2_x86_64
+          - platform: musllinux_1_2_aarch64
+            os: ubuntu-24.04-arm
+            image: quay.io/pypa/musllinux_1_2_aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read the engine version from pyproject.toml
+        id: engine
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['tool']['selagraph']['selagraph_engine_version'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=selagraph-v$version" >> "$GITHUB_OUTPUT"
+      - name: Check out the engine at its release tag
+        uses: actions/checkout@v4
+        with:
+          repository: selagraph/selagraph-rs
+          path: .selagraph-rs
+          ref: ${{ steps.engine.outputs.tag }}
+          submodules: recursive
+      - name: Cache Botan prefix
+        uses: actions/cache@v4
+        with:
+          path: .selagraph-rs/target/ci-stack
+          key: botan-static-${{ matrix.platform }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/install-botan.sh', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Cache rnp-src build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            .selagraph-rs/target/rnp-src-botan-cache
+            .selagraph-rs/target/*/rnp-src-botan-cache
+            .selagraph-rs/target/release/build/rnp-sys-*/out
+            .selagraph-rs/target/*/release/build/rnp-sys-*/out
+          key: rnp-src-${{ matrix.platform }}-${{ steps.engine.outputs.version }}-${{ hashFiles('.selagraph-rs/Cargo.lock', '.selagraph-rs/scripts/ci/botan-modules', '.selagraph-rs/scripts/ci/prepare-botan-src.sh') }}
+      - name: Build and test the musllinux wheel
+        env:
+          SELAGRAPH_WHEEL_PLATFORM: ${{ matrix.platform }}
+          SELAGRAPH_ENGINE_VERSION: ${{ steps.engine.outputs.version }}
+          RNP_CMAKE_ARGS: "-DCMAKE_INSTALL_LIBDIR=lib"
+        run: |
+          docker run --rm \
+            -v "$PWD:/src" -w /src \
+            -e SELAGRAPH_WHEEL_PLATFORM \
+            -e SELAGRAPH_ENGINE_VERSION \
+            -e RNP_CMAKE_ARGS \
+            ${{ matrix.image }} /bin/bash -c '
+              set -eux
+              export PATH="/opt/python/cp312-cp312/bin:$PATH"
+              apk add --no-cache cmake make g++ pkgconf curl git
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              source "$HOME/.cargo/env"
+              bash .selagraph-rs/scripts/ci/prepare-botan-src.sh
+              source .selagraph-rs/target/ci-env.sh
+              bash .selagraph-rs/scripts/ci/install-botan.sh
+              source .selagraph-rs/target/ci-env.sh
+              RUSTFLAGS="-C target-feature=-crt-static" cargo build -p selagraph-ffi --release --manifest-path .selagraph-rs/Cargo.toml
               cp .selagraph-rs/target/release/libselagraph.so src/selagraph/libselagraph.so
               python -m pip install --quiet build
               python -m build --wheel
@@ -280,7 +373,7 @@ jobs:
 
   publish:
     name: Publish to PyPI
-    needs: [sdist, linux-wheels, macos-wheels, windows-wheel]
+    needs: [sdist, linux-wheels, musl-wheels, macos-wheels, windows-wheel]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

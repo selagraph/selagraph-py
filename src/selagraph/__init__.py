@@ -48,8 +48,14 @@ __all__ = [
     "protect",
     "verify_chain",
     "lock",
+    "import_lml",
+    "export_lml",
+    "lml_round_trip",
+    "profile_info",
+    "profile_validate",
+    "evaluator_check",
 ]
-__version__ = "0.0.7"
+__version__ = "0.0.8"
 
 _LIB = None
 
@@ -84,6 +90,12 @@ _JSON_VERBS = {
     "selagraph_protect": [ctypes.c_char_p, ctypes.c_char_p],
     "selagraph_verify_chain": [ctypes.c_char_p, ctypes.c_char_p],
     "selagraph_lock": [ctypes.c_char_p],
+    "selagraph_import_lml": [ctypes.c_char_p],
+    "selagraph_export_lml": [ctypes.c_char_p],
+    "selagraph_lml_round_trip": [ctypes.c_char_p],
+    "selagraph_profile_info": [ctypes.c_char_p],
+    "selagraph_profile_validate": [ctypes.c_char_p],
+    "selagraph_evaluator_check": [ctypes.c_char_p, ctypes.c_char_p],
 }
 
 
@@ -383,10 +395,12 @@ def convert(
 ) -> Dict[str, Any]:
     """Convert a document between surfaces (Extension 2).
 
-    Surfaces are ``sel``, ``asciidoc`` (``adoc``), ``markdown`` (``md``) and
-    ``pandoc-json`` (``pandoc``). ``to_surface`` defaults to ``sel`` when
-    None or empty. Returns ``{"ok": True, "text": "...", "losses":
-    [{"path", "reason"}], "diagnostics": [...]}``, ``{"ok": False,
+    Surfaces are ``sel``, ``asciidoc`` (``adoc``), ``markdown`` (``md``),
+    ``rst``, ``cham``, ``pandoc-json`` (``pandoc``), ``niso-sts``, ``jats``,
+    ``dita``, ``s1000d``, ``iirds``, ``aas-json`` (``aas``), ``linkml``,
+    ``shacl``, ``owl`` (``turtle``) and ``xliff``. ``to_surface`` defaults to
+    ``sel`` when None or empty. Returns ``{"ok": True, "text": "...",
+    "losses": [{"path", "reason"}], "diagnostics": [...]}``, ``{"ok": False,
     "diagnostics": [...]}`` when the conversion fails, or ``{"ok": False,
     "error": "..."}`` for an unknown surface.
     """
@@ -406,7 +420,11 @@ def render(
     """Render a document to a projection target with the render options.
 
     ``target`` is one of ``json``, ``yaml``, ``xml``, ``csv``, ``text``,
-    ``jsonld``, ``html``, ``pdf`` or ``svg``. ``options`` is an optional
+    ``jsonld``, ``html``, ``pdf``, ``svg``, ``toml``, ``lml``, ``urn``,
+    ``rdf``, ``mathml``, ``latex``, ``omml``, ``openmath``, ``cml``,
+    ``skos``, ``rxl``, ``niso-sts``, ``jats``, ``dita``, ``s1000d``,
+    ``iirds``, ``aas-json``, ``linkml``, ``shacl``, ``owl`` or ``xliff``.
+    ``options`` is an optional
     mapping (or its JSON encoding) with any of ``theme``, ``highlight``,
     ``stream``, ``source_map``, ``locale``, ``view``, ``holder``,
     ``capabilities``, ``keys`` and ``now``. Returns ``{"ok": True,
@@ -473,3 +491,78 @@ def lock(source: str) -> Dict[str, Any]:
     ``{"ok": False, "diagnostics": [...]}``.
     """
     return _call("selagraph_lock", _encode(source))
+
+
+def import_lml(source: str) -> Dict[str, Any]:
+    """Parse canonical LML 1.0 text and return its canonical interchange report.
+
+    Returns ``{"ok": True, "canonical": "...", "is_canonical": bool,
+    "fixed_point": bool, "coverage": {...}, "requires": [...],
+    "namespaces": [...], "diagnostics": [...]}``, or ``{"ok": False,
+    "diagnostics": [...]}`` when the text does not parse.
+    """
+    return _call("selagraph_import_lml", _encode(source))
+
+
+def export_lml(source: str) -> Dict[str, Any]:
+    """Export a Selagraph document to canonical LML text.
+
+    Returns ``{"ok": True, "output": "...", "fixed_point": bool}`` or
+    ``{"ok": False, "diagnostics": [...]}`` when the document does not parse
+    or evaluate.
+    """
+    return _call("selagraph_export_lml", _encode(source))
+
+
+def lml_round_trip(source: str) -> Dict[str, Any]:
+    """Verify a canonical LML load -> dump -> load round trip.
+
+    Returns ``{"ok": True, "canonical": "...", "fixed_point": bool,
+    "graph_preserved": bool}`` or ``{"ok": False, "diagnostics": [...]}``.
+    """
+    return _call("selagraph_lml_round_trip", _encode(source))
+
+
+def profile_info(name: str) -> Dict[str, Any]:
+    """Inspect a built-in canonical LML profile (``selm`` or ``primmel``).
+
+    Returns ``{"ok": True, "profile": {...}, "manifest_lml": "...",
+    "model_lml": "...", "capabilities": {...}, "diagnostics": [...]}``, or
+    ``{"ok": False, "diagnostics": [...]}`` with SG-Profile-003 for an
+    unknown profile.
+    """
+    return _call("selagraph_profile_info", _encode(name))
+
+
+def profile_validate(source: str) -> Dict[str, Any]:
+    """Validate a canonical LML profile manifest or profile-aware document.
+
+    Returns the JSON validation report or ``{"ok": False, "diagnostics":
+    [...]}``.
+    """
+    return _call("selagraph_profile_validate", _encode(source))
+
+
+def evaluator_check(
+    source: str,
+    options: Optional[Union[Mapping[str, Any], str]] = None,
+) -> Dict[str, Any]:
+    """Delegate check, coverage, verdict or evaluation to the external evaluator.
+
+    ``options`` is an optional mapping (or its JSON encoding) with any of
+    ``query`` (``check``, ``coverage``, ``verdict`` or ``evaluate``; default
+    ``check``), ``provider`` (``primmel`` by default; ``external:primmel`` is
+    accepted as the legacy spelling), ``subject`` and ``roots`` (root
+    directory strings for path confinement). Returns the structured outcome
+    ``{"ok": ..., "status": ..., "provider": ..., "query": ...,
+    "results": ..., "diagnostics": [...], "provenance": {...}}``, including
+    the degraded diagnostic SG-Evaluator-001 when the evaluator is
+    unavailable and SG-Evaluator-002 for an unknown query; no verdict is
+    fabricated. A malformed ``options`` JSON string is refused with
+    ``ValueError``.
+    """
+    return _call(
+        "selagraph_evaluator_check",
+        _encode(source),
+        _json_text(options, "options"),
+    )

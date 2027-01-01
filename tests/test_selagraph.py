@@ -26,6 +26,17 @@ class SelagraphRuntimeTest(unittest.TestCase):
             self.skipTest("SELAGRAPH_ENGINE_VERSION is not set")
         self.assertEqual(selagraph.version(), expected)
 
+    def test_the_package_version_matches_pyproject(self):
+        import re
+        from pathlib import Path
+
+        pyproject = (
+            Path(__file__).resolve().parents[1] / "pyproject.toml"
+        ).read_text()
+        match = re.search(r'^version = "([^"]+)"', pyproject, re.MULTILINE)
+        self.assertIsNotNone(match)
+        self.assertEqual(selagraph.__version__, match.group(1))
+
     def test_a_null_input_is_refused(self):
         with self.assertRaises(ValueError):
             selagraph.parse(None)
@@ -63,6 +74,18 @@ class SelagraphRuntimeTest(unittest.TestCase):
             selagraph.lock(None)
         with self.assertRaises(ValueError):
             selagraph.evaluate(None)
+        with self.assertRaises(ValueError):
+            selagraph.import_lml(None)
+        with self.assertRaises(ValueError):
+            selagraph.export_lml(None)
+        with self.assertRaises(ValueError):
+            selagraph.lml_round_trip(None)
+        with self.assertRaises(ValueError):
+            selagraph.profile_info(None)
+        with self.assertRaises(ValueError):
+            selagraph.profile_validate(None)
+        with self.assertRaises(ValueError):
+            selagraph.evaluator_check(None)
 
     def test_a_valid_document_reads(self):
         result = selagraph.parse("~~ Scope\ntype: iso-standard.section.scope\n")
@@ -279,9 +302,56 @@ class SelagraphRuntimeTest(unittest.TestCase):
                     "cham.registry",
                     "cham.subordinate",
                     "cham.text-block",
+                    "diagram.diagram",
+                    "diagram.edge",
+                    "diagram.node",
+                    "gml.feature",
+                    "gml.geometry",
+                    "matrix.symbol",
+                    "primmel.conformance-test",
+                    "primmel.evidence",
+                    "primmel.form",
+                    "primmel.limit",
+                    "primmel.passport",
+                    "primmel.process",
+                    "primmel.profile",
+                    "primmel.requirement",
+                    "primmel.state-machine",
+                    "primmel.subject",
+                    "primmel.verdict",
+                    "raster.image",
                     "rice.definition",
                     "rice.note",
                     "rice.sample",
+                    "selm.annotation",
+                    "selm.assertion",
+                    "selm.class",
+                    "selm.config",
+                    "selm.config-option",
+                    "selm.content-model",
+                    "selm.data",
+                    "selm.evaluation",
+                    "selm.function",
+                    "selm.meta",
+                    "selm.meta-slot",
+                    "selm.node",
+                    "selm.param",
+                    "selm.profile",
+                    "selm.profile-block",
+                    "selm.projection",
+                    "selm.region",
+                    "selm.rule",
+                    "selm.security",
+                    "selm.shorthand",
+                    "selm.slot",
+                    "selm.surface",
+                    "selm.surface-member",
+                    "selm.template",
+                    "selm.view",
+                    "vector.graphic",
+                    "vector.path",
+                    "vector.shape",
+                    "visual.value",
                 ],
             },
         )
@@ -474,7 +544,7 @@ class SelagraphRuntimeTest(unittest.TestCase):
 
         pdf = selagraph.render(source, "pdf")
         self.assertTrue(pdf["ok"], pdf)
-        self.assertTrue(pdf["output"].startswith("%PDF-1.4"))
+        self.assertTrue(pdf["output"].startswith("%PDF-2.0"))
 
         broken = "{\ntype: note\n"
         english = selagraph.render(broken, "json")
@@ -570,6 +640,118 @@ class SelagraphRuntimeTest(unittest.TestCase):
         missing = selagraph.lock(MODEL_SOURCE)
         self.assertFalse(missing["ok"])
         self.assertTrue(missing["diagnostics"][0]["code"].startswith("SG-IO-00"))
+
+    def test_lml_interchange_verbs(self):
+        lml = 'lml "1.0"\n\nclass Sample {\n  attribute name, String\n}\n'
+        imported = selagraph.import_lml(lml)
+        self.assertTrue(imported["ok"], imported)
+        self.assertTrue(imported["fixed_point"])
+        self.assertIsInstance(imported["is_canonical"], bool)
+        self.assertIn("class Sample", imported["canonical"])
+        self.assertIn("classes", imported["coverage"])
+        self.assertIsInstance(imported["requires"], list)
+        self.assertIsInstance(imported["namespaces"], list)
+        self.assertEqual(imported["diagnostics"], [])
+        broken = selagraph.import_lml('lml "1.0"\n\nclass {\n')
+        self.assertFalse(broken["ok"])
+        self.assertEqual(broken["diagnostics"][0]["code"], "SG-Lml-001")
+
+        round_trip = selagraph.lml_round_trip(lml)
+        self.assertTrue(round_trip["ok"], round_trip)
+        self.assertTrue(round_trip["fixed_point"])
+        self.assertTrue(round_trip["graph_preserved"])
+        self.assertEqual(round_trip["canonical"], imported["canonical"])
+        failed_round_trip = selagraph.lml_round_trip("{\ntype: note\n")
+        self.assertFalse(failed_round_trip["ok"])
+        self.assertEqual(failed_round_trip["diagnostics"][0]["code"], "SG-Lml-001")
+
+        exported = selagraph.export_lml(
+            "~~ Scope\ntype: iso-standard.section.scope\n"
+        )
+        self.assertTrue(exported["ok"], exported)
+        self.assertTrue(exported["fixed_point"])
+        self.assertIn("iso-standard.section.scope", exported["output"])
+        failed_export = selagraph.export_lml("{\ntype: note\n")
+        self.assertFalse(failed_export["ok"])
+        self.assertEqual(failed_export["diagnostics"][0]["code"], "SG-Lex-002")
+
+    def test_profile_verbs_inspect_and_validate_builtin_profiles(self):
+        info = selagraph.profile_info("selm")
+        self.assertTrue(info["ok"], info)
+        self.assertEqual(info["profile"]["namespace"], "selm")
+        self.assertIn("class Region", info["model_lml"])
+        self.assertIn("name =", info["manifest_lml"])
+        self.assertEqual(info["diagnostics"], [])
+        self.assertEqual(info["capabilities"]["profile"], "selm")
+        self.assertEqual(info["capabilities"]["evaluator"], "selagraph")
+        self.assertTrue(info["capabilities"]["native"])
+        self.assertFalse(info["capabilities"]["delegated"])
+
+        primmel = selagraph.profile_info("primmel")
+        self.assertTrue(primmel["ok"], primmel)
+        self.assertEqual(primmel["profile"]["namespace"], "primmel")
+        self.assertIn("class Requirement", primmel["model_lml"])
+        self.assertEqual(primmel["capabilities"]["profile"], "primmel")
+        self.assertEqual(primmel["capabilities"]["evaluator"], "primmel")
+        self.assertTrue(primmel["capabilities"]["delegated"])
+        self.assertIn("evaluator_available", primmel["capabilities"])
+
+        unknown = selagraph.profile_info("nope")
+        self.assertFalse(unknown["ok"])
+        self.assertEqual(unknown["diagnostics"][0]["code"], "SG-Profile-003")
+
+        manifest = (
+            'lml "1.0"\n\nselm::Profile {\n  name = "selm"\n'
+            '  version = "1.0"\n  namespace = "selm"\n'
+            '  uri = "https://www.selagraph.org/ns/selm#"\n'
+            '  evaluator = "selagraph"\n  constructs = ["region"]\n}\n'
+        )
+        valid = selagraph.profile_validate(manifest)
+        self.assertTrue(valid["ok"], valid)
+        self.assertEqual(valid["manifest"]["namespace"], "selm")
+        broken = selagraph.profile_validate('lml "1.0"\n\nclass {\n')
+        self.assertFalse(broken["ok"])
+        self.assertEqual(broken["diagnostics"][0]["code"], "SG-Lml-001")
+
+    def test_evaluator_check_delegates_and_degrades_explicitly(self):
+        source = (
+            'lml "1.0"\n\nprimmel::Requirement "r1" {\n  title = "x"\n}\n'
+        )
+        unavailable = selagraph.evaluator_check(
+            source, {"query": "check", "provider": "external:unconfigured"}
+        )
+        self.assertFalse(unavailable["ok"], unavailable)
+        self.assertEqual(unavailable["status"], "degraded")
+        self.assertIsNone(unavailable["results"])
+        self.assertEqual(unavailable["provider"], "external:unconfigured")
+        self.assertEqual(unavailable["query"], "check")
+        self.assertEqual(
+            unavailable["diagnostics"][0]["code"], "SG-Evaluator-001"
+        )
+        self.assertEqual(
+            unavailable["provenance"]["protocol"], "selagraph-evaluator/1"
+        )
+
+        defaults = selagraph.evaluator_check(source)
+        self.assertEqual(defaults["provider"], "primmel")
+        self.assertEqual(defaults["query"], "check")
+        self.assertIsInstance(defaults["ok"], bool)
+        self.assertIn("provenance", defaults)
+
+        as_text = selagraph.evaluator_check(
+            source,
+            json.dumps({"query": "coverage", "provider": "external:unconfigured"}),
+        )
+        self.assertFalse(as_text["ok"], as_text)
+        self.assertEqual(as_text["query"], "coverage")
+        self.assertEqual(as_text["diagnostics"][0]["code"], "SG-Evaluator-001")
+
+        unknown = selagraph.evaluator_check(source, {"query": "bogus"})
+        self.assertFalse(unknown["ok"])
+        self.assertEqual(unknown["diagnostics"][0]["code"], "SG-Evaluator-002")
+
+        with self.assertRaises(ValueError):
+            selagraph.evaluator_check(source, "not json")
 
     @unittest.skipUnless(
         os.environ.get("SELAGRAPH_SUITE"), "SELAGRAPH_SUITE is not set"
