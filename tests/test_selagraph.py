@@ -556,6 +556,19 @@ class SelagraphRuntimeTest(unittest.TestCase):
             french["diagnostics"][0]["message"],
         )
 
+    def test_render_serves_every_target_of_engine_0_0_21(self):
+        source = "~~ Scope\ntype: iso-standard.section.scope\n\nBody.\n"
+        targets = [
+            "json", "yaml", "xml", "csv", "text", "jsonld", "html", "pdf",
+            "svg", "epub", "toml", "lml", "urn", "rdf", "mathml", "latex",
+            "omml", "openmath", "cml", "skos", "rxl", "niso-sts", "jats",
+            "dita", "s1000d", "iirds", "aas-json", "linkml", "shacl", "owl",
+            "xliff", "mermaid", "plantuml", "gml",
+        ]
+        for target in targets:
+            result = selagraph.render(source, target)
+            self.assertTrue(result["ok"], (target, result))
+
     def test_protect_and_verify_chain_use_security_options(self):
         muted = (
             "{\ntype: draft-note\nid: note-1\nsecurity.muted: true\n\n"
@@ -761,6 +774,9 @@ class SelagraphRuntimeTest(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["failed"], 0)
         self.assertGreater(result["passed"], 0)
+        if os.environ.get("SELAGRAPH_ENGINE_VERSION") == "0.0.21":
+            self.assertEqual(result["passed"], 527)
+            self.assertEqual(result["failed"], 0)
 
 
 if __name__ == "__main__":
