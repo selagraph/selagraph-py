@@ -26,7 +26,7 @@ then from the usual names beside the package or in `target/release`.
 
 ## API
 
-All C ABI verbs of engine 0.0.19 are bound:
+All C ABI verbs of engine 0.0.20 are bound:
 
 | Function | Engine verb | Result |
 |---|---|---|
@@ -54,11 +54,20 @@ All C ABI verbs of engine 0.0.19 are bound:
 | `protect(source, options=None)` | `selagraph_protect` | protected output, classifications, anchors and muted map |
 | `verify_chain(source, options=None)` | `selagraph_verify_chain` | `{"ok": true, "anchors": […]}` or diagnostics |
 | `lock(source)` | `selagraph_lock` | `{"ok": true, "lock": …, "entries": {…}}` or diagnostics |
+| `import_lml(source)` | `selagraph_import_lml` | canonical LML interchange report (`canonical`, `is_canonical`, `fixed_point`, `coverage`, `requires`, `namespaces`) |
+| `export_lml(source)` | `selagraph_export_lml` | `{"ok": true, "output": …, "fixed_point": …}` or diagnostics |
+| `lml_round_trip(source)` | `selagraph_lml_round_trip` | `{"ok": true, "canonical": …, "fixed_point": …, "graph_preserved": …}` |
+| `profile_info(name)` | `selagraph_profile_info` | built-in profile (`selm` or `primmel`): `profile`, `manifest_lml`, `model_lml`, `capabilities` |
+| `profile_validate(source)` | `selagraph_profile_validate` | profile manifest/document validation report or diagnostics |
+| `evaluator_check(source, options=None)` | `selagraph_evaluator_check` | evaluator outcome (`status`, `provider`, `query`, `results`, `diagnostics`, `provenance`) |
 
 `test_files` and `install_files` accept either a mapping of path to text or its
 JSON object encoding. `evaluate` accepts its `limits` and `inputs` options;
-`render`, `protect` and `verify_chain` accept their option objects (a mapping or
-its JSON encoding).
+`render`, `protect`, `verify_chain` and `evaluator_check` accept their option
+objects (a mapping or its JSON encoding). `evaluator_check` delegates the
+`check`, `coverage`, `verdict` and `evaluate` queries to the external evaluator
+(configured by `SELAGRAPH_PRIMMEL_EVALUATOR` or `SELAGRAPH_EVALUATOR`) and
+reports the degraded diagnostic `SG-Evaluator-001` when it is unavailable.
 
 ## Development
 
@@ -82,16 +91,32 @@ The specification is the Core and Extension series at
 [selagraph.org/docs](https://www.selagraph.org/docs/); the conformance suite is
 [selagraph/testsuite](https://github.com/selagraph/testsuite).
 
+## Versioning
+
+The Python package version (`[project].version`) and the engine pin
+(`[tool.selagraph].selagraph_engine_version`) are independent. A package
+release pins the engine release it was built and tested against: Python
+0.0.8 pins engine 0.0.20 (`selagraph-v0.0.20`). Updating the engine pin is a
+separate change from bumping the Python package version.
+
+The sdist carries only the pure-Python loader. On a platform without a
+prebuilt wheel (for example Windows arm64 or a 32-bit architecture), install
+the sdist, build `selagraph-ffi` from the pinned selagraph-rs tag locally, and
+point `SELAGRAPH_LIB` at the resulting library (or place it beside the package
+or on the library search path).
+
 ## Status
 
-The C ABI verbs of engine 0.0.19 are bound (the table above). The release
+The C ABI verbs of engine 0.0.20 are bound (the table above). The release
 workflow builds the engine cdylib against the enprot native stack (static
 Botan 3 and librnp) and bundles it in platform-tagged wheels:
 
 | Platform | Wheel tag |
 |---|---|
-| Linux x86_64 | `py3-none-manylinux_2_28_x86_64` |
-| Linux aarch64 | `py3-none-manylinux_2_28_aarch64` |
+| Linux x86_64 (glibc 2.28+) | `py3-none-manylinux_2_28_x86_64` |
+| Linux aarch64 (glibc 2.28+) | `py3-none-manylinux_2_28_aarch64` |
+| Linux x86_64 (musl 1.2+) | `py3-none-musllinux_1_2_x86_64` |
+| Linux aarch64 (musl 1.2+) | `py3-none-musllinux_1_2_aarch64` |
 | macOS x86_64 (macOS 11+) | `py3-none-macosx_11_0_x86_64` |
 | macOS arm64 (macOS 11+) | `py3-none-macosx_11_0_arm64` |
 | Windows x86_64 | `py3-none-win_amd64` |
@@ -100,6 +125,8 @@ The wheels are self-contained: the bundled engine library links Botan and
 librnp statically and needs no runtime library path (only the platform C++
 runtime, which librnp also links). The sdist carries the loader only.
 
-On any other platform (for example Linux musl, or a 32-bit architecture),
-build `selagraph-ffi` from selagraph/selagraph-rs locally and point
-`SELAGRAPH_LIB` at the library.
+Windows arm64 is not built: the engine's static MSVC native stack
+(`scripts/ci/install-windows.ps1`) is x64-only, so there is no arm64 enprot
+C ABI library to bundle. On any other platform (for example Windows arm64, or
+a 32-bit architecture), build `selagraph-ffi` from selagraph/selagraph-rs
+locally and point `SELAGRAPH_LIB` at the library.

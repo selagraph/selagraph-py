@@ -3,7 +3,9 @@
 
 Every platform wheel bundles the engine cdylib (selagraph-ffi) and must carry
 the platform tag setup.py was asked for through SELAGRAPH_WHEEL_PLATFORM. The
-sdist is the pure-Python loader and must not carry a platform library.
+release builds manylinux (x86_64, aarch64), musllinux (x86_64, aarch64),
+macOS and Windows x64 wheels; the sdist is the pure-Python loader and must
+not carry a platform library.
 
 Modes:
   --sdist           dist/ holds exactly the one sdist, with no library
@@ -21,9 +23,14 @@ import tomllib
 import zipfile
 
 # The release platforms, each with the engine library its wheel bundles.
+# Windows arm64 is not built: the engine's static MSVC native stack is x64
+# only (scripts/ci/install-windows.ps1 selects `-arch=x64`), so a win_arm64
+# wheel has no librnp/Botan to link; see README.md.
 WHEEL_LIBRARIES = {
     "manylinux_2_28_x86_64": "selagraph/libselagraph.so",
     "manylinux_2_28_aarch64": "selagraph/libselagraph.so",
+    "musllinux_1_2_x86_64": "selagraph/libselagraph.so",
+    "musllinux_1_2_aarch64": "selagraph/libselagraph.so",
     "macosx_11_0_x86_64": "selagraph/libselagraph.dylib",
     "macosx_11_0_arm64": "selagraph/libselagraph.dylib",
     "win_amd64": "selagraph/selagraph.dll",
