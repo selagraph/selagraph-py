@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
 __all__ = [
+    "ABI_VERSION",
+    "abi_version",
     "version",
     "parse",
     "parse_json",
@@ -55,7 +57,11 @@ __all__ = [
     "profile_validate",
     "evaluator_check",
 ]
-__version__ = "0.0.9"
+__version__ = "0.0.10"
+
+#: The C ABI major this runtime binds (``SELAGRAPH_ABI_VERSION`` of the
+#: engine header). The loaded engine must report the same major.
+ABI_VERSION = 1
 
 _LIB = None
 
@@ -126,6 +132,16 @@ def _engine():
         lib = ctypes.CDLL(_find_library())
         lib.selagraph_version.argtypes = []
         lib.selagraph_version.restype = ctypes.c_char_p
+        try:
+            abi_function = lib.selagraph_abi_version
+        except AttributeError as error:
+            raise OSError(
+                "the loaded Selagraph engine lacks selagraph_abi_version; "
+                "build selagraph-ffi from the engine version pinned in "
+                "pyproject.toml"
+            ) from error
+        abi_function.argtypes = []
+        abi_function.restype = ctypes.c_uint
         for verb, argtypes in _JSON_VERBS.items():
             try:
                 function = getattr(lib, verb)
@@ -138,6 +154,12 @@ def _engine():
             function.restype = ctypes.c_void_p
         lib.selagraph_string_free.argtypes = [ctypes.c_void_p]
         lib.selagraph_string_free.restype = None
+        major = abi_function()
+        if major != ABI_VERSION:
+            raise OSError(
+                f"the loaded Selagraph engine implements C ABI major {major}, "
+                f"but this runtime binds C ABI major {ABI_VERSION}"
+            )
         _LIB = lib
     return _LIB
 
@@ -176,6 +198,11 @@ def _call(verb: str, *args: Optional[bytes]) -> Dict[str, Any]:
 def version() -> str:
     """The version of the engine, as selagraph-rs declares it."""
     return _engine().selagraph_version().decode("utf-8")
+
+
+def abi_version() -> int:
+    """The C ABI major the loaded engine implements."""
+    return int(_engine().selagraph_abi_version())
 
 
 def parse(source: str) -> Dict[str, Any]:
@@ -288,9 +315,10 @@ def matrix(source: str) -> Dict[str, Any]:
     """The projection matrix of a document (Selagraph R4).
 
     Returns ``{"ok": True, "matrix": [{"type", "model", "projection",
-    "target"}, ...]}`` from the projection declarations of the document's
-    loaded models (an empty array when they declare no projection), or
-    diagnostics.
+    "target", "served"}, ...]}`` — with ``description``, and for an unserved
+    target ``diagnostic`` and ``reason`` where present — from the projection
+    declarations of the document's loaded models (an empty array when they
+    declare no projection), or diagnostics.
     """
     return _call("selagraph_matrix", _encode(source))
 
@@ -424,7 +452,7 @@ def render(
     ``urn``, ``rdf``, ``mathml``, ``latex``, ``omml``, ``openmath``, ``cml``,
     ``skos``, ``rxl``, ``niso-sts``, ``jats``, ``dita``, ``s1000d``,
     ``iirds``, ``aas-json``, ``linkml``, ``shacl``, ``owl``, ``xliff``,
-    ``mermaid``, ``plantuml`` or ``gml``.
+    ``mermaid``, ``plantuml``, ``gml``, ``ps`` or ``png``.
     ``options`` is an optional
     mapping (or its JSON encoding) with any of ``theme``, ``highlight``,
     ``stream``, ``source_map``, ``locale``, ``view``, ``holder``,
