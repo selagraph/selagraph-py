@@ -24,7 +24,7 @@ try:
     VERIFY = load_verify_dist()
 except ImportError:
     pass
-PACKAGE_VERSION = "0.0.9"
+PACKAGE_VERSION = "0.0.10"
 
 
 def write_fake_sdist(dist, version):

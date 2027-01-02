@@ -26,11 +26,13 @@ then from the usual names beside the package or in `target/release`.
 
 ## API
 
-All C ABI verbs of engine 0.0.21 are bound:
+All Edition 1.0 C ABI verbs of engine 0.0.21 are bound, and engine 0.0.22's
+additive C ABI version contract is bound (`abi_version()`):
 
 | Function | Engine verb | Result |
 |---|---|---|
 | `version()` | `selagraph_version` | the engine version string |
+| `abi_version()` | `selagraph_abi_version` | the C ABI major the loaded engine implements (`1` for Edition 1.0) |
 | `parse(source)` | `selagraph_parse` | `{"ok": true}` or diagnostics |
 | `parse_json(source)` | `selagraph_parse_json` | `{"ok": true, "graph": …}` or diagnostics |
 | `check(source)` | `selagraph_check` | `{"ok": true, "diagnostics": []}` or diagnostics |
@@ -78,14 +80,15 @@ SELAGRAPH_LIB=../selagraph-rs/target/release/libselagraph.so python3 -m unittest
 ```
 
 The engine release the runtime binds is pinned in `pyproject.toml` under
-`[tool.selagraph]` as `selagraph_engine_version` (independent of the Python
+`[tool.selagraph]` as `selagraph_engine_version` (separate from the Python
 package version). The CI and release workflows check out `selagraph-rs` at tag
 `selagraph-v<engine version>` and verify that the built engine reports that
-version.
+version. The runtime declares `ABI_VERSION = 1` and refuses a library whose
+`selagraph_abi_version()` reports another major.
 
 The conformance suite tests are skipped unless `SELAGRAPH_SUITE` names a
 `selagraph/testsuite` checkout; set `SELAGRAPH_ENGINE_VERSION` to also assert
-the loaded engine's version. Engine 0.0.21 carries the 527-case suite (527
+the loaded engine's version. Engine 0.0.22 carries the 686-case suite (686
 passed, 0 failed).
 
 The specification is the Core and Extension series at
@@ -94,11 +97,12 @@ The specification is the Core and Extension series at
 
 ## Versioning
 
-The Python package version (`[project].version`) and the engine pin
-(`[tool.selagraph].selagraph_engine_version`) are independent. A package
-release pins the engine release it was built and tested against: Python
-0.0.9 pins engine 0.0.21 (`selagraph-v0.0.21`). Updating the engine pin is a
-separate change from bumping the Python package version.
+The Python package version has the form
+`<engine major>.<engine minor>.<python runtime patch>`: the first two
+components always equal the major and minor of the engine it binds, and the
+third is the Python runtime's own patch. Python `0.0.10` therefore pins engine
+0.0.22 (`selagraph-v0.0.22`) and is the tenth Python runtime patch on the
+0.0 engine line.
 
 The sdist carries only the pure-Python loader. On a platform without a
 prebuilt wheel (for example Windows arm64 or a 32-bit architecture), install
@@ -108,8 +112,11 @@ or on the library search path).
 
 ## Status
 
-The C ABI verbs of engine 0.0.21 are bound (the table above). Engine 0.0.21
-ships the 527-case conformance suite (`selagraph/testsuite`), which the
+The Edition 1.0 C ABI verbs of engine 0.0.21 are bound (the table above),
+together with engine 0.0.22's `selagraph_abi_version` contract; engine 0.0.22
+is additive and also introduces `selagraph_lock_options` and the
+`selagraph_registry_*` verbs. Engine 0.0.22
+ships the 686-case conformance suite (`selagraph/testsuite`), which the
 runtime runs in CI and in the release builds. The release
 workflow builds the engine cdylib against the enprot native stack (static
 Botan 3 and librnp) and bundles it in platform-tagged wheels:

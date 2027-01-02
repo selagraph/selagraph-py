@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "selagraph"
-version = "0.0.9"
+version = "0.0.10"
 description = "Python runtime for Selagraph — the one engine, bound through its C ABI"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -25,4 +25,4 @@ selagraph = ["libselagraph.dylib", "libselagraph.so", "selagraph.dll"]
 [tool.selagraph]
 # The selagraph-rs release this runtime binds and the wheel embeds: the
 # workflows check out the engine at tag selagraph-v<version>.
-selagraph_engine_version = "0.0.21"
+selagraph_engine_version = "0.0.22"

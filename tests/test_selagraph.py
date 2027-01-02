@@ -26,6 +26,10 @@ class SelagraphRuntimeTest(unittest.TestCase):
             self.skipTest("SELAGRAPH_ENGINE_VERSION is not set")
         self.assertEqual(selagraph.version(), expected)
 
+    def test_the_runtime_declares_the_abi_version(self):
+        self.assertEqual(selagraph.ABI_VERSION, 1)
+        self.assertEqual(selagraph.abi_version(), selagraph.ABI_VERSION)
+
     def test_the_package_version_matches_pyproject(self):
         import re
         from pathlib import Path
@@ -188,12 +192,14 @@ class SelagraphRuntimeTest(unittest.TestCase):
                             "model": "m",
                             "projection": "card",
                             "target": "html",
+                            "served": True,
                         },
                         {
                             "type": "m.sample",
                             "model": "m",
                             "projection": "data",
                             "target": "json",
+                            "served": True,
                         },
                     ],
                 },
@@ -556,14 +562,14 @@ class SelagraphRuntimeTest(unittest.TestCase):
             french["diagnostics"][0]["message"],
         )
 
-    def test_render_serves_every_target_of_engine_0_0_21(self):
+    def test_render_serves_every_target_of_engine_0_0_22(self):
         source = "~~ Scope\ntype: iso-standard.section.scope\n\nBody.\n"
         targets = [
             "json", "yaml", "xml", "csv", "text", "jsonld", "html", "pdf",
             "svg", "epub", "toml", "lml", "urn", "rdf", "mathml", "latex",
             "omml", "openmath", "cml", "skos", "rxl", "niso-sts", "jats",
             "dita", "s1000d", "iirds", "aas-json", "linkml", "shacl", "owl",
-            "xliff", "mermaid", "plantuml", "gml",
+            "xliff", "mermaid", "plantuml", "gml", "ps", "png",
         ]
         for target in targets:
             result = selagraph.render(source, target)
@@ -774,8 +780,8 @@ class SelagraphRuntimeTest(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["failed"], 0)
         self.assertGreater(result["passed"], 0)
-        if os.environ.get("SELAGRAPH_ENGINE_VERSION") == "0.0.21":
-            self.assertEqual(result["passed"], 527)
+        if os.environ.get("SELAGRAPH_ENGINE_VERSION") == "0.0.22":
+            self.assertEqual(result["passed"], 686)
             self.assertEqual(result["failed"], 0)
 
 

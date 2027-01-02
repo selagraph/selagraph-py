@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.0.10 — 2027-01-02
+
+### Changed
+
+- Pin the embedded engine to selagraph 0.0.22 (tag `selagraph-v0.0.22`),
+  cut from the 686-case conformance suite (23 canonical LML interchange
+  cases).
+- Run the conformance tests against the 686-case suite: 686 passed, 0 failed.
+- Follow the engine version scheme: Python `0.0.10` is engine major 0,
+  engine minor 0, Python runtime patch 10 (`enginemajor.engineminor.runtimepatch`).
+- Follow engine 0.0.22's additive projection matrix fields (`served`,
+  `description`, `diagnostic` and `reason`) and its 36 projection targets,
+  including the `ps` and `png` visual targets.
+
+### Added
+
+- Bind the C ABI version contract: `ABI_VERSION` (1 for Edition 1.0),
+  `abi_version()`, and a load-time refusal when the library reports a
+  different ABI major.
+
 ## 0.0.9 — 2027-01-01
 
 ### Changed
